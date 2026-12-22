@@ -67,9 +67,9 @@ cards+=`<section><div class="r"><h2>${esc(p)}</h2></div>${bar(st?100*have/st:100
 <div class="m" style="margin-top:10px">NU · komende betaling${open.length?': '+eur(open[0][0].b)+' op '+nl(open[0][0].d):''}</div><div class="${kort?'bad':'ok'}"><b>${kort?'Stort eenmalig '+eur(kort)+' bij (tekort nu)':'✓ Gedekt, niets bijstorten'}</b></div>
 <div class="m" style="margin-top:10px">DAARNA · alleen voor het jaar erna${kort?', dekt het tekort niet':''}</div><div class="${plus?'bad':'ok'}"><b>${plus?'Verhoog de inleg naar '+eur(maand+plus)+' per maand':'✓ '+eur(maand)+' per maand is genoeg'}</b></div>${plus?`<div class="m">Met ${eur(maand)} kom je ${eur(juit-jin)} per jaar tekort.</div>`:''}`+
 open.map(([c,i])=>`<div class="r"><span>${nl(c.d)} · ${eur(c.b)}${c.d<today?' <b class="bad">te laat?</b>':''}</span>${c.first?`<button data-paid="${i}">Betaald</button>`:''}</div>`).join('')+'</section>'}
-const free=S.pot.b-start;
-$('#out').innerHTML=`<section><div class="m">Hele pot</div><div class="big ${free<0?'bad':'ok'}">${eur(Math.abs(free))} ${free<0?'tekort':'over'}</div>
-<div class="m">Op de rekening ${eur(S.pot.b)} (${nl(S.pot.d)}) · nu nodig ${eur(start)}</div><div class="m">Deze regel rekent met het echte saldo, de kaarten met de inleg per post.</div></section>`+(()=>{const R=months(costs.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b})),posts),nx=R[1],max=Math.max(1,...R.map(r=>Math.abs(r.saldo)));
+const t=sim(S.pot.b,all),laag=t.md?t.min:S.pot.b;
+$('#out').innerHTML=`<section><div class="m">Netto, hele pot${costs.length?' t/m '+nl(end):''}</div><div class="big ${laag<0?'bad':'ok'}">${eur(Math.abs(laag))} ${laag<0?'tekort':'over'}</div>
+<div class="m">${t.md?'Op het laagste punt: '+nl(t.md):'Nog geen kosten ingevuld'} · nu op de rekening ${eur(S.pot.b)}</div></section>`+(()=>{const R=months(costs.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b})),posts),nx=R[1],max=Math.max(1,...R.map(r=>Math.abs(r.saldo)));
 return `<section><h2>Maandoverzicht: ${nx.naam}</h2><div class="r"><span>Zet in de pot</span><b>${eur(nx.in)}</b></div><div class="r"><span>Haal van de rekening</span><b>${eur(nx.uit)}</b></div></section>`+cards+
 '<section><h2>Saldo per maand</h2>'+R.map(r=>`<div class="r"><span>${r.naam}</span><b class="${r.saldo<0?'bad':''}">${eur(r.saldo)}</b></div>${bar(100*Math.abs(r.saldo)/max,r.saldo<0?'bad':'ok')}<div class="m">in ${eur(r.in)} · uit ${eur(r.uit)}</div>`).join('')+'</section>'})();
 $('#posten').innerHTML=posts.map(p=>`<option value="${esc(p)}">`).join('');
