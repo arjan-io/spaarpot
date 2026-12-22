@@ -12,11 +12,13 @@ def db():
     CREATE TABLE IF NOT EXISTS items(k TEXT, p TEXT, b INTEGER, d TEXT, dag INTEGER);
     CREATE TABLE IF NOT EXISTS pot(id INTEGER PRIMARY KEY, b INTEGER, d TEXT, rev INTEGER);
     """)
+    if "kw" not in [r[1] for r in c.execute("PRAGMA table_info(items)")]:
+        c.execute("ALTER TABLE items ADD COLUMN kw INTEGER")
     return c
 
 def load(c):
     pot = c.execute("SELECT b,d,rev FROM pot").fetchone()
-    items = [dict(zip(("k", "p", "b", "d", "dag"), r)) for r in c.execute("SELECT * FROM items ORDER BY rowid")]
+    items = [dict(zip(("k", "p", "b", "d", "dag", "kw"), r)) for r in c.execute("SELECT * FROM items ORDER BY rowid")]
     return {"pot": {"b": pot[0], "d": pot[1]} if pot else None, "rev": pot[2] if pot else 0, "items": items}
 
 def check(s):
@@ -61,8 +63,8 @@ class H(BaseHTTPRequestHandler):
             if s.get("rev") != rev:
                 return self.send(409, b"{}")
             c.execute("DELETE FROM items")
-            c.executemany("INSERT INTO items VALUES(?,?,?,?,?)",
-                          [(i["k"], i["p"], i["b"], i["d"], i.get("dag")) for i in s["items"]])
+            c.executemany("INSERT INTO items VALUES(?,?,?,?,?,?)",
+                          [(i["k"], i["p"], i["b"], i["d"], i.get("dag"), i.get("kw")) for i in s["items"]])
             c.execute("REPLACE INTO pot VALUES(1,?,?,?)", (s["pot"]["b"], s["pot"]["d"], rev + 1))
         self.send(200, json.dumps({"rev": rev + 1}).encode())
 
