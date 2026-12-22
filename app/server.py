@@ -8,25 +8,26 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 def db():
     c = sqlite3.connect(DB)
-    c.executescript("""
-    CREATE TABLE IF NOT EXISTS items(k TEXT, p TEXT, b INTEGER, d TEXT, dag INTEGER);
-    CREATE TABLE IF NOT EXISTS pot(id INTEGER PRIMARY KEY, b INTEGER, d TEXT, rev INTEGER);
-    """)
-    if "kw" not in [r[1] for r in c.execute("PRAGMA table_info(items)")]:
-        c.execute("ALTER TABLE items ADD COLUMN kw INTEGER")
+    c.execute("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, json TEXT, rev INTEGER)")
     return c
 
 def load(c):
-    pot = c.execute("SELECT b,d,rev FROM pot").fetchone()
-    items = [dict(zip(("k", "p", "b", "d", "dag", "kw"), r)) for r in c.execute("SELECT * FROM items ORDER BY rowid")]
-    return {"pot": {"b": pot[0], "d": pot[1]} if pot else None, "rev": pot[2] if pot else 0, "items": items}
+    row = c.execute("SELECT json,rev FROM state").fetchone()
+    if row:
+        return {**json.loads(row[0]), "rev": row[1]}
+    # oude invoer: de browser zet die om, de oude tabellen blijven bewaard
+    try:
+        pot = c.execute("SELECT b,d FROM pot").fetchone()
+        cur = c.execute("SELECT * FROM items ORDER BY rowid")
+        items = [dict(zip([x[0] for x in cur.description], r)) for r in cur]
+    except sqlite3.OperationalError:
+        return {"pot": None, "posts": [], "rev": 0}
+    return {"pot": {"b": pot[0], "d": pot[1]} if pot else None, "items": items, "rev": 0}
 
 def check(s):
-    assert type(s["pot"]["b"]) is int and DATE.fullmatch(s["pot"]["d"])
-    for i in s["items"]:
-        assert i["k"] in ("inleg", "schat", "betaal") and isinstance(i["p"], str)
-        assert type(i["b"]) is int and DATE.fullmatch(i["d"])
-        assert i["k"] != "inleg" or type(i["dag"]) is int and 1 <= i["dag"] <= 31
+    assert isinstance(s["posts"], list)
+    for p in s["posts"]:
+        assert isinstance(p["n"], str) and isinstance(p["plan"], list)
 
 class H(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json"):
@@ -62,10 +63,8 @@ class H(BaseHTTPRequestHandler):
             rev = load(c)["rev"]
             if s.get("rev") != rev:
                 return self.send(409, b"{}")
-            c.execute("DELETE FROM items")
-            c.executemany("INSERT INTO items VALUES(?,?,?,?,?,?)",
-                          [(i["k"], i["p"], i["b"], i["d"], i.get("dag"), i.get("kw")) for i in s["items"]])
-            c.execute("REPLACE INTO pot VALUES(1,?,?,?)", (s["pot"]["b"], s["pot"]["d"], rev + 1))
+            c.execute("REPLACE INTO state VALUES(1,?,?)",
+                      (json.dumps({"pot": s["pot"], "posts": s["posts"]}), rev + 1))
         self.send(200, json.dumps({"rev": rev + 1}).encode())
 
 ThreadingHTTPServer(("", 8080), H).serve_forever()

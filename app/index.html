@@ -13,77 +13,76 @@ section,details{background:var(--card);border-radius:12px;padding:14px;margin:10
 h1{font-size:22px}h2{font-size:16px;margin:0 0 6px}summary{font-weight:600;cursor:pointer}
 .r{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0}
 .m{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.big{font-size:24px;font-weight:700}
-input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
-label{display:block;font-size:13px;color:var(--mut);margin-top:8px}label input{display:block;width:100%}
+input,button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
+label{display:block;font-size:13px;color:var(--mut);margin-top:8px}label input,label select{display:block;width:100%}
 button{cursor:pointer;margin-top:8px}.r button{margin:0;padding:4px 10px}
 </style></head><body><main>
-<h1>Spaarpot</h1>
-<div id="out"></div>
-<details><summary>1 · Maandelijkse inleg</summary><form data-k="inleg">
-<label>Post<input name="p" required list="posten"></label><label>Bedrag per maand (€)<input name="b" type="number" step="0.01" min="0" required></label>
-<label>Dag van de maand<input name="dag" type="number" min="1" max="31" value="1" required></label><label>Geldt vanaf (maand na de laatste betaling)<input name="d" type="date" required></label><button>Inleg opslaan</button></form></details>
-<details><summary>2 · Schatting met datum</summary><form data-k="schat">
-<label>Post<input name="p" required list="posten"></label><label>Bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label><label>Verwachte betaaldatum<input name="d" type="date" required></label><label style="display:flex;gap:8px;align-items:center"><input name="kw" type="checkbox" style="width:auto">Elk kwartaal (vanaf deze datum)</label><button>Schatting opslaan</button></form></details>
-<details id="bd"><summary>3 · Betaling</summary><form data-k="betaal">
-<label>Post<input name="p" required list="posten"></label><label>Werkelijk bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label><label>Betaaldatum<input name="d" type="date" required></label><button>Betaling opslaan</button></form></details>
-<details><summary>Wat staat er nu op de rekening?</summary><form data-k="pot"><label>Saldo (€)<input name="b" type="number" step="0.01" required></label><label>Op datum (einde van die dag)<input name="d" type="date" required></label><button>Saldo opslaan</button></form></details>
-<details><summary>Alle invoer</summary><div id="lijst"></div><button id="wis">Alles wissen</button></details>
-<datalist id="posten"></datalist>
-</main><script>
-const $=s=>document.querySelector(s),iso=d=>d.toLocaleDateString('sv-SE'),today=iso(new Date());
-const eur=c=>(c<0?'−':'')+'€ '+(Math.abs(c)/100).toLocaleString('nl-NL',{minimumFractionDigits:2});
+<h1>Spaarpot</h1><div id="out"></div>
+<details id="nieuw"><summary>Kostenpost of betaling toevoegen</summary><form data-k="post">
+<label>Naam<input name="n" required list="posten"></label><label>Geschat bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label>
+<label>Eerstvolgende betaaldatum<input name="d" type="date" required></label>
+<label>Komt terug<select name="elke"><option value="12">elk jaar</option><option value="3">elk kwartaal</option><option value="1">elke maand</option><option value="0">eenmalig</option></select></label>
+<label>Aantal maandtermijnen (bedrag is per termijn)<input name="t" type="number" min="1" max="12" value="1"></label>
+<label>Inleg per maand (€)<input name="i" type="number" step="0.01" min="0"></label><label>Dag van inleg<input name="dag" type="number" min="1" max="31" value="1"></label>
+<label>Nu al in het potje (€, leeg = voorstel)<input name="s" type="number" step="0.01"></label><button>Opslaan</button></form></details>
+<details><summary>Saldo op de rekening</summary><form data-k="pot"><label>Saldo nu (€)<input name="b" type="number" step="0.01" required></label><button>Opslaan</button></form></details>
+<datalist id="posten"></datalist></main><script>
+const API=true,$=s=>document.querySelector(s),iso=d=>d.toLocaleDateString('sv-SE'),today=iso(new Date());
+const eur=c=>(c<0?'−':'')+'€ '+(Math.abs(c)/100).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
 const nl=d=>new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
-const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-let S={pot:{b:0,d:today},rev:0,items:[]},queue=Promise.resolve();
-async function load(){try{const r=await fetch('api/state');if(!r.ok)throw 0;const x=await r.json();S={...x,pot:x.pot||{b:0,d:today}};render()}catch(e){alert('Server niet bereikbaar')}}
-const save=()=>{render();queue=queue.then(async()=>{try{const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
-if(r.ok){S.rev=(await r.json()).rev;return}alert(r.status==409?'Iemand anders heeft iets gewijzigd. De gegevens worden herladen; voer je wijziging opnieuw in.':'Niet opgeslagen')}catch(e){alert('Niet opgeslagen: server niet bereikbaar')}await load()})};
-function inlegs(p,end,na=S.pot.d){const L=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)),out=[];if(!L.length)return out;
-const s0=na||L[0].d;let y=+s0.slice(0,4),m=+s0.slice(5,7)-1;
-for(;;){const last=new Date(y,m+1,0).getDate();if(iso(new Date(y,m,1))>end)break;
-const hit=[...L].reverse().find(i=>i.d<=iso(new Date(y,m,Math.min(i.dag,last))));
-if(hit){const d=iso(new Date(y,m,Math.min(hit.dag,last)));if(d>na&&d<=end)out.push({d,v:hit.b,in:1})}m++;if(m>11){m=0;y++}}return out}
-function sim(start,ev){ev.sort((a,b)=>a.d.localeCompare(b.d)||(b.in||0)-(a.in||0));let s=start,n=0,min=null,md='',extra=0;
-for(const e of ev){s+=e.v;if(e.in)n++;else{if(min===null||s<min){min=s;md=e.d}if(s<0)extra=Math.max(extra,n?Math.ceil(-s/n):-s)}}
-return{min:min===null?s:min,md,extra,n}}
-const LIM=(+today.slice(0,4)+1)+today.slice(4);
-function addM(d,n){const y=+d.slice(0,4),m=+d.slice(5,7)-1+n;return iso(new Date(y,m,Math.min(+d.slice(8),new Date(y,m+1,0).getDate())))}
-const expand=()=>S.items.flatMap((c,i)=>{if(!(c.k=='schat'&&c.kw))return[{...c,i,first:1}];const o=[];for(let n=0;n==0||addM(c.d,3*n)<=LIM;n++)o.push({...c,i,first:n==0,d:addM(c.d,3*n)});return o});
-const bar=(w,c,mark)=>`<div style="position:relative;height:12px;background:var(--line);border-radius:6px;margin:6px 0"><div style="width:${Math.max(0,Math.min(100,w))}%;height:12px;border-radius:6px;background:var(--${c})"></div>${mark==null?'':`<div style="position:absolute;top:-3px;left:${Math.min(99,mark)}%;width:2px;height:18px;background:var(--ink)"></div>`}</div>`;
-function months(costs,posts){const flow=[...costs,...posts.flatMap(p=>inlegs(p,LIM))],rows=[];
-for(let n=0;n<12;n++){const a=addM(today.slice(0,8)+'01',n),z=addM(a,1),cur=flow.filter(e=>e.d>=a&&e.d<z);
-rows.push({naam:new Date(a+'T12:00').toLocaleDateString('nl-NL',{month:'long',year:'numeric'}),saldo:S.pot.b+flow.filter(e=>e.d<z).reduce((s,e)=>s+e.v,0),
-in:cur.filter(e=>e.in).reduce((s,e)=>s+e.v,0),uit:-cur.filter(e=>!e.in).reduce((s,e)=>s+e.v,0)})}return rows}
-function render(){const posts=[...new Set(S.items.map(i=>i.p))],X=expand(),costs=X.filter(i=>i.k=='schat'||(i.k=='betaal'&&i.d>S.pot.d));
-const end=costs.map(c=>c.d).sort().pop()||S.pot.d;let all=[],cards='',start=0;
-const first=p=>costs.filter(c=>c.p==p).map(c=>c.d).sort()[0]||'9';posts.sort((a,b)=>first(a).localeCompare(first(b)));
-for(const p of posts){const own=costs.filter(c=>c.p==p),e=own.map(c=>c.d).sort().pop()||S.pot.d;
-const ev=own.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b}));all.push(...ev.map(x=>({...x})),...inlegs(p,end));
-const st=Math.max(0,-sim(0,[...ev,...inlegs(p,e)]).min);start+=st;
-const lim=(+today.slice(0,4)+1)+today.slice(4),cur=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)).pop(),jin=12*(cur?cur.b:0),juit=own.filter(c=>c.k=='schat'&&c.d<lim).reduce((a,c)=>a+c.b,0),
-open=X.map(c=>[c,c.i]).filter(([c])=>c.k=='schat'&&c.p==p).sort((a,b)=>a[0].d.localeCompare(b[0].d));
-const van=S.items.filter(i=>i.k=='inleg'&&i.p==p).map(i=>i.d).sort()[0]||'9',have=inlegs(p,S.pot.d,'').reduce((a,x)=>a+x.v,0)-S.items.filter(i=>i.k=='betaal'&&i.p==p&&i.d>=van&&i.d<=S.pot.d).reduce((a,i)=>a+i.b,0),kort=Math.max(0,st-have),maand=jin/12,plus=Math.max(0,Math.ceil(juit/12)-maand);
-cards+=`<section><div class="r"><h2>${esc(p)}</h2></div>${bar(st?100*have/st:100,kort?'bad':'ok')}
-<div class="m" style="margin-top:10px">NU · komende betaling${open.length?': '+eur(open[0][0].b)+' op '+nl(open[0][0].d):''}</div><div class="${kort?'bad':'ok'}"><b>${kort?'Stort eenmalig '+eur(kort)+' bij (tekort nu)':'✓ Gedekt, niets bijstorten'}</b></div>
-<div class="m" style="margin-top:10px">DAARNA · alleen voor het jaar erna${kort?', dekt het tekort niet':''}</div><div class="${plus?'bad':'ok'}"><b>${plus?'Verhoog de inleg naar '+eur(maand+plus)+' per maand':'✓ '+eur(maand)+' per maand is genoeg'}</b></div>${plus?`<div class="m">Met ${eur(maand)} kom je ${eur(juit-jin)} per jaar tekort.</div>`:''}`+
-open.map(([c,i])=>`<div class="r"><span>${nl(c.d)} · ${eur(c.b)}${c.d<today?' <b class="bad">te laat?</b>':''}</span>${c.first?`<button data-paid="${i}">Betaald</button>`:''}</div>`).join('')+'</section>'}
-const t=sim(S.pot.b,all),laag=t.md?t.min:S.pot.b;
-$('#out').innerHTML=`<section><div class="m">Netto, hele pot${costs.length?' t/m '+nl(end):''}</div><div class="big ${laag<0?'bad':'ok'}">${eur(Math.abs(laag))} ${laag<0?'tekort':'over'}</div>
-<div class="m">${t.md?'Op het laagste punt: '+nl(t.md):'Nog geen kosten ingevuld'} · nu op de rekening ${eur(S.pot.b)}</div></section>`+(()=>{const R=months(costs.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b})),posts),nx=R[1],max=Math.max(1,...R.map(r=>Math.abs(r.saldo)));
-return `<section><h2>Maandoverzicht: ${nx.naam}</h2><div class="r"><span>Zet in de pot</span><b>${eur(nx.in)}</b></div><div class="r"><span>Haal van de rekening</span><b>${eur(nx.uit)}</b></div></section>`+cards+
-'<section><h2>Saldo per maand</h2>'+R.map(r=>`<div class="r"><span>${r.naam}</span><b class="${r.saldo<0?'bad':''}">${eur(r.saldo)}</b></div>${bar(100*Math.abs(r.saldo)/max,r.saldo<0?'bad':'ok')}<div class="m">in ${eur(r.in)} · uit ${eur(r.uit)}</div>`).join('')+'</section>'})();
-$('#posten').innerHTML=posts.map(p=>`<option value="${esc(p)}">`).join('');
-const N={inleg:'Inleg',schat:'Schatting',betaal:'Betaling'};
-$('#lijst').innerHTML=S.items.map((i,n)=>`<div class="r"><span>${N[i.k]} · ${esc(i.p)} · ${eur(i.b)} · ${nl(i.d)}${i.kw?' · elk kwartaal':''}</span><button data-del="${n}" aria-label="Verwijder">✕</button></div>`).join('')}
-let paid=null;
-document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,k=f.dataset.k,o=Object.fromEntries(new FormData(f));
-o.b=Math.round(o.b*100);if(k=='pot')S.pot=o;else{o.k=k;o.p=o.p.trim();if(k=='inleg'){o.dag=+o.dag;o.s=Math.round((o.s||0)*100)}
-if(k=='schat')o.kw=o.kw?1:0;
-if(k=='betaal'&&paid&&paid.p==o.p){if(paid.kw)paid.d=addM(paid.d,3);else S.items.splice(S.items.indexOf(paid),1)}S.items.push(o)}paid=null;f.reset();f.closest('details').open=false;save()});
-let armed=false;
-document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
-if(b.dataset.del){S.items.splice(+b.dataset.del,1);paid=null;save()}
-if(b.dataset.paid){paid=S.items[+b.dataset.paid];const f=$('[data-k=betaal]');f.p.value=paid.p;f.b.value=paid.b/100;f.d.value=today;$('#bd').open=true;$('#bd').scrollIntoView()}
-if(b.id=='wis'){if(!armed){armed=true;b.textContent='Nogmaals tikken om alles te wissen'}else{armed=false;b.textContent='Alles wissen';S={pot:{b:0,d:today},rev:S.rev,items:[]};save()}}});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),cent=v=>Math.round(v*100);
+function addM(d,n,dag){const y=+d.slice(0,4),m=+d.slice(5,7)-1+n;return iso(new Date(y,m,Math.min(dag||+d.slice(8),new Date(y,m+1,0).getDate())))}
+let S={pot:null,posts:[]},rev=0,undo=null,queue=Promise.resolve();
+function inlegs(p,van,tot){const o=[];for(let n=0;;n++){const m=addM(van.slice(0,8)+'01',n);if(m>tot)return o;const d=addM(m,0,p.dag),r=p.inleg.filter(i=>i.van<=d).pop();if(r&&d>van&&d<=tot)o.push({d,v:r.b,in:1})}}
+const bank=()=>S.pot.b+S.posts.reduce((t,p)=>t+inlegs(p,S.pot.d||today,today).reduce((a,x)=>a+x.v,0),0);
+const saldo=p=>p.b0+inlegs(p,p.d0,today).reduce((a,x)=>a+x.v,0)+p.log.reduce((a,x)=>a+x.b,0);
+function uit(p,tot){const o=[];p.plan.forEach(x=>{for(let n=0;;n++){const d=addM(x.d,n*x.elke,x.dag);if(n&&d>tot)break;if(d<=tot)o.push({d:d<today?today:d,v:-x.b});if(!x.elke)break}});return o.sort((a,b)=>a.d.localeCompare(b.d))}
+function calc(p){const lim=addM(today,12),s=saldo(p),nu=p.inleg.length?p.inleg[p.inleg.length-1].b:0,adv=Math.ceil(p.plan.reduce((a,x)=>a+(x.elke?x.b*12/x.elke:0),0)/12);
+const out=uit(p,lim),eerste=out[0];let v=s,min=null;
+if(eerste){const na=adv?{...p,inleg:[{van:'0',b:adv}]}:p;const ev=[...inlegs(p,today,eerste.d),...inlegs(na,eerste.d,lim),...out].sort((a,b)=>a.d.localeCompare(b.d)||(b.in||0)-(a.in||0));
+for(const e of ev){v+=e.v;if(!e.in&&(min===null||v<min))min=v}}
+return{s,nu,adv,eerste,min:min===null?s:min,beschikbaar:eerste?s+inlegs(p,today,eerste.d).reduce((a,x)=>a+x.v,0):s}}
+function migreer(x){const L=x.items||[],posts=[...new Set(L.map(i=>i.p))].map(n=>{const I=L.filter(i=>i.p==n),inl=I.filter(i=>i.k=='inleg').sort((a,b)=>a.d.localeCompare(b.d)),van=inl[0]?inl[0].d:today;
+return{n,dag:inl[0]?inl[0].dag:1,b0:0,d0:iso(new Date(new Date(van+'T12:00')-864e5)),inleg:inl.map(i=>({van:i.d,b:i.b})),
+plan:I.filter(i=>i.k=='schat').map(i=>({d:i.d,b:i.b,elke:i.kw?3:12,dag:+i.d.slice(8)})),log:I.filter(i=>i.k=='betaal'&&i.d>=van).map(i=>({d:i.d,b:-i.b}))}});return{pot:x.pot||null,posts}}
+async function load(){try{let x;if(API){const r=await fetch('api/state');if(!r.ok)throw 0;x=await r.json()}else x=JSON.parse(localStorage.getItem('spaarpot')||'{}');
+rev=x.rev||0;S=x.posts?{pot:x.pot,posts:x.posts}:migreer(x)}catch(e){if(API){$('#out').textContent='Server niet bereikbaar';return}}render()}
+function save(){render();queue=queue.then(async()=>{try{if(!API){localStorage.setItem('spaarpot',JSON.stringify(S));return}
+const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...S,rev})});if(!r.ok)throw 0;rev=(await r.json()).rev}catch(e){alert('Niet opgeslagen; de gegevens worden herladen.');await load()}})}
+const bar=(w,c)=>`<div style="height:12px;background:var(--line);border-radius:6px;margin:6px 0"><div style="width:${Math.max(0,Math.min(100,w))}%;height:12px;border-radius:6px;background:var(--${c})"></div></div>`;
+const rij=(a,b,c='')=>`<div class="r"><span>${a}</span><b class="${c}">${b}</b></div>`;
+function render(){const C=S.posts.map((p,i)=>({p,i,...calc(p)})).sort((a,b)=>(a.eerste?a.eerste.d:'9').localeCompare(b.eerste?b.eerste.d:'9'));
+const netto=C.reduce((a,c)=>a+c.min,0),tekort=C.reduce((a,c)=>a+Math.max(0,-c.min),0),som=C.reduce((a,c)=>a+c.s,0);
+let h=`<section><div class="m">Netto verwachting, alle potjes</div><div class="big ${netto<0?'bad':'ok'}">${eur(Math.abs(netto))} ${netto<0?'tekort':'over'}</div>${tekort?rij('Waarvan tekort in losse potjes',eur(tekort),'bad'):''}${rij('In de potjes nu',eur(som))}${S.pot?rij(bank()>=som?'Niet verdeeld op de rekening':'Ontbreekt op de rekening',eur(Math.abs(bank()-som)),bank()<som?'bad':''):''}</section>`;
+if(undo)h+='<button data-a="undo">Laatste actie ongedaan maken</button>';
+const nx=addM(today.slice(0,8)+'01',1),eind=addM(today.slice(0,8)+'01',13),ev=S.posts.flatMap(p=>[...inlegs(p,today,eind),...uit(p,eind)]);
+const maand=n=>{const a=addM(nx,n),z=addM(nx,n+1),m=ev.filter(e=>e.d>=a&&e.d<z);return{naam:new Date(a+'T12:00').toLocaleDateString('nl-NL',{month:'long',year:'numeric'}),in:m.filter(e=>e.in).reduce((s,e)=>s+e.v,0),uit:-m.filter(e=>!e.in).reduce((s,e)=>s+e.v,0),saldo:som+ev.filter(e=>e.d<z).reduce((s,e)=>s+e.v,0)}};
+h+=`<section><h2>${maand(0).naam}</h2>${rij('Zet in de pot',eur(maand(0).in))}${rij('Haal van de rekening',eur(maand(0).uit))}</section>`;
+for(const c of C){const p=c.p,e=c.eerste;h+=`<section><div class="r"><h2>${esc(p.n)}</h2><b class="${c.min<0?'bad':'ok'}">${c.min<0?eur(-c.min)+' tekort':c.min?eur(c.min)+' over':'Precies genoeg'}</b></div>${bar(e?100*c.beschikbaar/-e.v:100,c.min<0?'bad':'ok')}${rij('In potje nu',eur(c.s))}${e?rij('Beschikbaar op '+nl(e.d),eur(c.beschikbaar))+rij('Dan nodig',eur(-e.v)):''}
+${c.min<0?`<button data-a="bij" data-i="${c.i}" data-b="${-c.min}">${eur(-c.min)} bijgestort</button>`:''}
+${rij('Inleg per maand',eur(c.nu))}${c.adv&&c.adv!=c.nu?rij('Advies: '+eur(c.adv),`<button data-a="adv" data-i="${c.i}">Overnemen</button>`):''}`+
+p.plan.map((x,j)=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px"><div class="m">${nl(x.d)} · ${x.elke?{1:'elke maand',3:'elk kwartaal',12:'elk jaar'}[x.elke]:'eenmalig'}</div><div class="r"><input type="number" step="0.01" value="${x.b/100}" aria-label="Bedrag" style="width:7em"><button data-a="betaal" data-i="${c.i}" data-j="${j}">Betaald</button><button data-a="schat" data-i="${c.i}" data-j="${j}">Wijzig</button><button data-a="weg" data-i="${c.i}" data-j="${j}" aria-label="Verwijder">✕</button></div></div>`).join('')+
+`<details style="padding:0"><summary class="m">Geschiedenis</summary>${p.log.map(l=>rij(nl(l.d)+(l.b<0?' · betaald':' · bijgestort')+(l.g!=null?' (geschat '+eur(l.g)+')':''),eur(Math.abs(l.b)))).join('')}<button data-a="post" data-i="${c.i}">Hele post verwijderen</button></details></section>`}
+h+='<section><h2>Saldo alle potjes per maand</h2>'+[...Array(12).keys()].map(n=>{const m=maand(n);return rij(m.naam,eur(m.saldo),m.saldo<0?'bad':'')+`<div class="m">in ${eur(m.in)} · uit ${eur(m.uit)}</div>`}).join('')+'</section>';
+$('#out').innerHTML=h;$('#posten').innerHTML=S.posts.map(p=>`<option value="${esc(p.n)}">`).join('')}
+const bewaar=()=>{undo=JSON.stringify(S)};
+document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,o=Object.fromEntries(new FormData(f));bewaar();
+if(f.dataset.k=='pot')S.pot={b:cent(o.b),d:today};else{const n=o.n.trim(),elke=+o.elke,b=cent(o.b),T=+o.t||1;let p=S.posts.find(p=>p.n==n);const nieuw=!p;
+if(nieuw){p={n,dag:+o.dag||1,b0:0,d0:today,inleg:[],plan:[],log:[]};S.posts.push(p)}
+if(o.i!==''){p.inleg=p.inleg.filter(i=>i.van!=today);p.inleg.push({van:today,b:cent(o.i)})}
+for(let k=0;k<T;k++){const d=addM(o.d,k);p.plan.push({d,b,elke,dag:+o.d.slice(8)})}
+if(o.s!=='')p.b0+=cent(o.s)-(nieuw?0:saldo(p));
+else if(nieuw){const nodig=Math.max(0,b*T-inlegs(p,today,o.d).reduce((a,x)=>a+x.v,0));const vrij=S.pot?Math.max(0,bank()-S.posts.reduce((a,q)=>a+saldo(q),0)):nodig;p.b0=Math.min(nodig,vrij)}}
+f.reset();f.closest('details').open=false;save()});
+document.addEventListener('click',ev=>{const t=ev.target.closest('button[data-a]');if(!t)return;const a=t.dataset.a;
+if(a=='undo'){S=JSON.parse(undo);undo=null;return save()}
+const p=S.posts[+t.dataset.i],x=p.plan[+t.dataset.j],inp=t.parentNode.querySelector('input'),b=inp?cent(inp.value):0;bewaar();
+if(a=='bij'){p.log.push({d:today,b:+t.dataset.b});if(S.pot)S.pot.b+=+t.dataset.b}
+if(a=='adv'){const v=calc(p).adv;p.inleg=p.inleg.filter(i=>i.van!=today);p.inleg.push({van:today,b:v})}
+if(a=='schat')x.b=b;
+if(a=='betaal'){p.log.push({d:today,b:-b,g:x.b});if(S.pot)S.pot.b-=b;if(x.elke){x.d=addM(x.d,x.elke,x.dag);x.b=b}else p.plan.splice(+t.dataset.j,1)}
+if(a=='weg')p.plan.splice(+t.dataset.j,1);
+if(a=='post')S.posts.splice(+t.dataset.i,1);
+save()});
 load();
 </script></body></html>
