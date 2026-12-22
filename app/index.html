@@ -21,7 +21,7 @@ button{cursor:pointer;margin-top:8px}.r button{margin:0;padding:4px 10px}
 <div id="out"></div>
 <details><summary>1 · Maandelijkse inleg</summary><form data-k="inleg">
 <label>Post<input name="p" required list="posten"></label><label>Bedrag per maand (€)<input name="b" type="number" step="0.01" min="0" required></label>
-<label>Dag van de maand<input name="dag" type="number" min="1" max="31" value="1" required></label><label>Geldt vanaf<input name="d" type="date" required></label><button>Inleg opslaan</button></form></details>
+<label>Dag van de maand<input name="dag" type="number" min="1" max="31" value="1" required></label><label>Geldt vanaf (maand na de laatste betaling)<input name="d" type="date" required></label><button>Inleg opslaan</button></form></details>
 <details><summary>2 · Schatting met datum</summary><form data-k="schat">
 <label>Post<input name="p" required list="posten"></label><label>Bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label><label>Verwachte betaaldatum<input name="d" type="date" required></label><label style="display:flex;gap:8px;align-items:center"><input name="kw" type="checkbox" style="width:auto">Elk kwartaal (vanaf deze datum)</label><button>Schatting opslaan</button></form></details>
 <details id="bd"><summary>3 · Betaling</summary><form data-k="betaal">
@@ -38,11 +38,11 @@ let S={pot:{b:0,d:today},rev:0,items:[]},queue=Promise.resolve();
 async function load(){try{const r=await fetch('api/state');if(!r.ok)throw 0;const x=await r.json();S={...x,pot:x.pot||{b:0,d:today}};render()}catch(e){alert('Server niet bereikbaar')}}
 const save=()=>{render();queue=queue.then(async()=>{try{const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
 if(r.ok){S.rev=(await r.json()).rev;return}alert(r.status==409?'Iemand anders heeft iets gewijzigd. De gegevens worden herladen; voer je wijziging opnieuw in.':'Niet opgeslagen')}catch(e){alert('Niet opgeslagen: server niet bereikbaar')}await load()})};
-function inlegs(p,end){const L=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)),out=[];if(!L.length)return out;
-let y=+S.pot.d.slice(0,4),m=+S.pot.d.slice(5,7)-1;
+function inlegs(p,end,na=S.pot.d){const L=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)),out=[];if(!L.length)return out;
+const s0=na||L[0].d;let y=+s0.slice(0,4),m=+s0.slice(5,7)-1;
 for(;;){const last=new Date(y,m+1,0).getDate();if(iso(new Date(y,m,1))>end)break;
 const hit=[...L].reverse().find(i=>i.d<=iso(new Date(y,m,Math.min(i.dag,last))));
-if(hit){const d=iso(new Date(y,m,Math.min(hit.dag,last)));if(d>S.pot.d&&d<=end)out.push({d,v:hit.b,in:1})}m++;if(m>11){m=0;y++}}return out}
+if(hit){const d=iso(new Date(y,m,Math.min(hit.dag,last)));if(d>na&&d<=end)out.push({d,v:hit.b,in:1})}m++;if(m>11){m=0;y++}}return out}
 function sim(start,ev){ev.sort((a,b)=>a.d.localeCompare(b.d)||(b.in||0)-(a.in||0));let s=start,n=0,min=null,md='',extra=0;
 for(const e of ev){s+=e.v;if(e.in)n++;else{if(min===null||s<min){min=s;md=e.d}if(s<0)extra=Math.max(extra,n?Math.ceil(-s/n):-s)}}
 return{min:min===null?s:min,md,extra,n}}
@@ -56,19 +56,20 @@ rows.push({naam:new Date(a+'T12:00').toLocaleDateString('nl-NL',{month:'long',ye
 in:cur.filter(e=>e.in).reduce((s,e)=>s+e.v,0),uit:-cur.filter(e=>!e.in).reduce((s,e)=>s+e.v,0)})}return rows}
 function render(){const posts=[...new Set(S.items.map(i=>i.p))],X=expand(),costs=X.filter(i=>i.k=='schat'||(i.k=='betaal'&&i.d>S.pot.d));
 const end=costs.map(c=>c.d).sort().pop()||S.pot.d;let all=[],cards='',start=0;
-const first=p=>costs.filter(c=>c.p==p).map(c=>c.d).sort()[0]||'9';posts.sort((a,b)=>first(a).localeCompare(first(b)));let rest=Math.max(0,S.pot.b);
+const first=p=>costs.filter(c=>c.p==p).map(c=>c.d).sort()[0]||'9';posts.sort((a,b)=>first(a).localeCompare(first(b)));
 for(const p of posts){const own=costs.filter(c=>c.p==p),e=own.map(c=>c.d).sort().pop()||S.pot.d;
 const ev=own.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b}));all.push(...ev.map(x=>({...x})),...inlegs(p,end));
 const st=Math.max(0,-sim(0,[...ev,...inlegs(p,e)]).min);start+=st;
-const lim=(+today.slice(0,4)+1)+today.slice(4),cur=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)).pop(),jin=12*(cur?cur.b:0),juit=own.filter(c=>c.k=='schat'&&c.d<=lim).reduce((a,c)=>a+c.b,0),
+const lim=(+today.slice(0,4)+1)+today.slice(4),cur=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)).pop(),jin=12*(cur?cur.b:0),juit=own.filter(c=>c.k=='schat'&&c.d<lim).reduce((a,c)=>a+c.b,0),
 open=X.map(c=>[c,c.i]).filter(([c])=>c.k=='schat'&&c.p==p).sort((a,b)=>a[0].d.localeCompare(b[0].d));
-const have=Math.min(st,rest),goal=Math.max(juit,st,1),kort=st-have;rest-=have;
-cards+=`<section><div class="r"><h2>${esc(p)}</h2><b class="${kort?'bad':'ok'}">${kort?eur(kort)+' tekort':'Op schema'}</b></div>${bar(100*have/goal,kort?'bad':'ok',100*st/goal)}
-<div class="m">${eur(have)} van ${eur(goal)} · streep: nu nodig ${eur(st)}</div><div class="m">Inleg per jaar ${eur(jin)} · kosten 12 maanden <span class="${juit>jin?'bad':''}">${eur(juit)}</span></div>`+
+const van=S.items.filter(i=>i.k=='inleg'&&i.p==p).map(i=>i.d).sort()[0]||'9',have=inlegs(p,S.pot.d,'').reduce((a,x)=>a+x.v,0)-S.items.filter(i=>i.k=='betaal'&&i.p==p&&i.d>=van&&i.d<=S.pot.d).reduce((a,i)=>a+i.b,0),kort=Math.max(0,st-have),maand=jin/12,plus=Math.max(0,Math.ceil(juit/12)-maand);
+cards+=`<section><div class="r"><h2>${esc(p)}</h2></div>${bar(st?100*have/st:100,kort?'bad':'ok')}
+<div class="m" style="margin-top:10px">NU · komende betaling${open.length?': '+eur(open[0][0].b)+' op '+nl(open[0][0].d):''}</div><div class="${kort?'bad':'ok'}"><b>${kort?'Stort eenmalig '+eur(kort)+' bij (tekort nu)':'✓ Gedekt, niets bijstorten'}</b></div>
+<div class="m" style="margin-top:10px">DAARNA · alleen voor het jaar erna${kort?', dekt het tekort niet':''}</div><div class="${plus?'bad':'ok'}"><b>${plus?'Verhoog de inleg naar '+eur(maand+plus)+' per maand':'✓ '+eur(maand)+' per maand is genoeg'}</b></div>${plus?`<div class="m">Met ${eur(maand)} kom je ${eur(juit-jin)} per jaar tekort.</div>`:''}`+
 open.map(([c,i])=>`<div class="r"><span>${nl(c.d)} · ${eur(c.b)}${c.d<today?' <b class="bad">te laat?</b>':''}</span>${c.first?`<button data-paid="${i}">Betaald</button>`:''}</div>`).join('')+'</section>'}
 const free=S.pot.b-start;
 $('#out').innerHTML=`<section><div class="m">Hele pot</div><div class="big ${free<0?'bad':'ok'}">${eur(Math.abs(free))} ${free<0?'tekort':'over'}</div>
-<div class="m">Op de rekening ${eur(S.pot.b)} (${nl(S.pot.d)}) · nu nodig ${eur(start)}</div></section>`+(()=>{const R=months(costs.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b})),posts),nx=R[1],max=Math.max(1,...R.map(r=>Math.abs(r.saldo)));
+<div class="m">Op de rekening ${eur(S.pot.b)} (${nl(S.pot.d)}) · nu nodig ${eur(start)}</div><div class="m">Deze regel rekent met het echte saldo, de kaarten met de inleg per post.</div></section>`+(()=>{const R=months(costs.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b})),posts),nx=R[1],max=Math.max(1,...R.map(r=>Math.abs(r.saldo)));
 return `<section><h2>Maandoverzicht: ${nx.naam}</h2><div class="r"><span>Zet in de pot</span><b>${eur(nx.in)}</b></div><div class="r"><span>Haal van de rekening</span><b>${eur(nx.uit)}</b></div></section>`+cards+
 '<section><h2>Saldo per maand</h2>'+R.map(r=>`<div class="r"><span>${r.naam}</span><b class="${r.saldo<0?'bad':''}">${eur(r.saldo)}</b></div>${bar(100*Math.abs(r.saldo)/max,r.saldo<0?'bad':'ok')}<div class="m">in ${eur(r.in)} · uit ${eur(r.uit)}</div>`).join('')+'</section>'})();
 $('#posten').innerHTML=posts.map(p=>`<option value="${esc(p)}">`).join('');
