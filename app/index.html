@@ -51,7 +51,7 @@ function save(){render();queue=queue.then(async()=>{try{if(!API){localStorage.se
 const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...S,rev})});if(!r.ok)throw 0;rev=(await r.json()).rev}catch(e){alert('Niet opgeslagen; de gegevens worden herladen.');await load()}})}
 const bar=(w,c)=>`<div style="height:12px;background:var(--line);border-radius:6px;margin:6px 0"><div style="width:${Math.max(0,Math.min(100,w))}%;height:12px;border-radius:6px;background:var(--${c})"></div></div>`;
 const rij=(a,b,c='')=>`<div class="r"><span>${a}</span><b class="${c}">${b}</b></div>`;
-function render(){const C=S.posts.map((p,i)=>({p,i,...calc(p)})).sort((a,b)=>(a.eerste?a.eerste.d:'9').localeCompare(b.eerste?b.eerste.d:'9'));
+function render(){const C=S.posts.map((p,i)=>({p,i,...calc(p)})).sort((a,b)=>a.p.n.localeCompare(b.p.n,'nl'));
 const netto=C.reduce((a,c)=>a+c.min,0),tekort=C.reduce((a,c)=>a+Math.max(0,-c.min),0),som=C.reduce((a,c)=>a+c.s,0);
 let h=`<section><div class="m">Netto verwachting, alle potjes</div><div class="big ${netto<0?'bad':'ok'}">${eur(Math.abs(netto))} ${netto<0?'tekort':'over'}</div>${tekort?rij('Waarvan tekort in losse potjes',eur(tekort),'bad'):''}${rij('In de potjes nu',eur(som))}${S.pot?rij(bank()>=som?'Niet verdeeld op de rekening':'Ontbreekt op de rekening',eur(Math.abs(bank()-som)),bank()<som?'bad':''):''}</section>`;
 if(undo)h+='<button data-a="undo">Laatste actie ongedaan maken</button>';
