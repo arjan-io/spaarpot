@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spaarpot</title>
+<meta name="claude:search" content="Spaarpot-dashboard voor terugkerende kosten. Voer maandelijkse inleg, geschatte kosten en betalingen in en zie per post het tekort of overschot.">
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#17212b;--mut:#4d5a66;--ok:#0b6b3a;--bad:#a32b12;--line:#d5dce3;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11161c;--card:#1b232c;--ink:#e8edf2;--mut:#a7b4c0;--ok:#62d69a;--bad:#ff9078;--line:#33404d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11161c;--card:#1b232c;--ink:#e8edf2;--mut:#a7b4c0;--ok:#62d69a;--bad:#ff9078;--line:#33404d;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+section,details{background:var(--card);border-radius:12px;padding:14px;margin:10px 0}
+h1{font-size:22px}h2{font-size:16px;margin:0 0 6px}summary{font-weight:600;cursor:pointer}
+.r{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0}
+.m{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.big{font-size:24px;font-weight:700}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;box-sizing:border-box}
+label{display:block;font-size:13px;color:var(--mut);margin-top:8px}label input{display:block;width:100%}
+button{cursor:pointer;margin-top:8px}.r button{margin:0;padding:4px 10px}
+</style></head><body><main>
+<h1>Spaarpot</h1>
+<div id="out"></div>
+<details><summary>1 · Maandelijkse inleg</summary><form data-k="inleg">
+<label>Post<input name="p" required list="posten"></label><label>Bedrag per maand (€)<input name="b" type="number" step="0.01" min="0" required></label>
+<label>Dag van de maand<input name="dag" type="number" min="1" max="31" value="1" required></label><label>Geldt vanaf<input name="d" type="date" required></label><button>Inleg opslaan</button></form></details>
+<details><summary>2 · Schatting met datum</summary><form data-k="schat">
+<label>Post<input name="p" required list="posten"></label><label>Bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label><label>Verwachte betaaldatum<input name="d" type="date" required></label><button>Schatting opslaan</button></form></details>
+<details id="bd"><summary>3 · Betaling</summary><form data-k="betaal">
+<label>Post<input name="p" required list="posten"></label><label>Werkelijk bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label><label>Betaaldatum<input name="d" type="date" required></label><button>Betaling opslaan</button></form></details>
+<details><summary>Wat staat er nu op de rekening?</summary><form data-k="pot"><label>Saldo (€)<input name="b" type="number" step="0.01" required></label><label>Op datum (einde van die dag)<input name="d" type="date" required></label><button>Saldo opslaan</button></form></details>
+<details><summary>Alle invoer</summary><div id="lijst"></div><button id="wis">Alles wissen</button></details>
+<datalist id="posten"></datalist>
+</main><script>
+const $=s=>document.querySelector(s),iso=d=>d.toLocaleDateString('sv-SE'),today=iso(new Date());
+const eur=c=>(c<0?'−':'')+'€ '+(Math.abs(c)/100).toLocaleString('nl-NL',{minimumFractionDigits:2});
+const nl=d=>new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let S={pot:{b:0,d:today},rev:0,items:[]},queue=Promise.resolve();
+async function load(){try{const r=await fetch('api/state');if(!r.ok)throw 0;const x=await r.json();S={...x,pot:x.pot||{b:0,d:today}};render()}catch(e){alert('Server niet bereikbaar')}}
+const save=()=>{render();queue=queue.then(async()=>{try{const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
+if(r.ok){S.rev=(await r.json()).rev;return}alert(r.status==409?'Iemand anders heeft iets gewijzigd. De gegevens worden herladen; voer je wijziging opnieuw in.':'Niet opgeslagen')}catch(e){alert('Niet opgeslagen: server niet bereikbaar')}await load()})};
+function inlegs(p,end){const L=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)),out=[];if(!L.length)return out;
+let y=+S.pot.d.slice(0,4),m=+S.pot.d.slice(5,7)-1;
+for(;;){const last=new Date(y,m+1,0).getDate();if(iso(new Date(y,m,1))>end)break;
+const hit=[...L].reverse().find(i=>i.d<=iso(new Date(y,m,Math.min(i.dag,last))));
+if(hit){const d=iso(new Date(y,m,Math.min(hit.dag,last)));if(d>S.pot.d&&d<=end)out.push({d,v:hit.b,in:1})}m++;if(m>11){m=0;y++}}return out}
+function sim(start,ev){ev.sort((a,b)=>a.d.localeCompare(b.d)||(b.in||0)-(a.in||0));let s=start,n=0,min=null,md='',extra=0;
+for(const e of ev){s+=e.v;if(e.in)n++;else{if(min===null||s<min){min=s;md=e.d}if(s<0)extra=Math.max(extra,n?Math.ceil(-s/n):-s)}}
+return{min:min===null?s:min,md,extra,n}}
+function render(){const posts=[...new Set(S.items.map(i=>i.p))],costs=S.items.filter(i=>i.k=='schat'||(i.k=='betaal'&&i.d>S.pot.d));
+const end=costs.map(c=>c.d).sort().pop()||S.pot.d;let all=[],cards='',start=0;
+for(const p of posts){const own=costs.filter(c=>c.p==p),e=own.map(c=>c.d).sort().pop()||S.pot.d;
+const ev=own.map(c=>({d:c.d<S.pot.d?S.pot.d:c.d,v:-c.b}));all.push(...ev.map(x=>({...x})),...inlegs(p,end));
+const st=Math.max(0,-sim(0,[...ev,...inlegs(p,e)]).min);start+=st;
+const lim=(+today.slice(0,4)+1)+today.slice(4),cur=S.items.filter(i=>i.k=='inleg'&&i.p==p).sort((a,b)=>a.d.localeCompare(b.d)).pop(),jin=12*(cur?cur.b:0),juit=own.filter(c=>c.k=='schat'&&c.d<=lim).reduce((a,c)=>a+c.b,0),
+open=S.items.map((c,i)=>[c,i]).filter(([c])=>c.k=='schat'&&c.p==p).sort((a,b)=>a[0].d.localeCompare(b[0].d));
+cards+=`<section><div class="r"><h2>${esc(p)}</h2><b>${eur(st)} nu nodig</b></div>
+<div class="m">Inleg per jaar ${eur(jin)} · kosten komende 12 maanden <span class="${juit>jin?'bad':''}">${eur(juit)}</span></div>`+
+open.map(([c,i])=>`<div class="r"><span>${nl(c.d)} · ${eur(c.b)}${c.d<today?' <b class="bad">te laat?</b>':''}</span><button data-paid="${i}">Betaald</button></div>`).join('')+'</section>'}
+const free=S.pot.b-start;
+$('#out').innerHTML=`<section><div class="m">Hele pot</div><div class="big ${free<0?'bad':'ok'}">${eur(Math.abs(free))} ${free<0?'tekort':'over'}</div>
+<div class="m">Op de rekening ${eur(S.pot.b)} (${nl(S.pot.d)}) · nu nodig ${eur(start)}</div></section>`+cards;
+$('#posten').innerHTML=posts.map(p=>`<option value="${esc(p)}">`).join('');
+const N={inleg:'Inleg',schat:'Schatting',betaal:'Betaling'};
+$('#lijst').innerHTML=S.items.map((i,n)=>`<div class="r"><span>${N[i.k]} · ${esc(i.p)} · ${eur(i.b)} · ${nl(i.d)}</span><button data-del="${n}" aria-label="Verwijder">✕</button></div>`).join('')}
+let paid=null;
+document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,k=f.dataset.k,o=Object.fromEntries(new FormData(f));
+o.b=Math.round(o.b*100);if(k=='pot')S.pot=o;else{o.k=k;o.p=o.p.trim();if(k=='inleg'){o.dag=+o.dag;o.s=Math.round((o.s||0)*100)}
+if(k=='betaal'&&paid&&paid.p==o.p)S.items.splice(S.items.indexOf(paid),1);S.items.push(o)}paid=null;f.reset();f.closest('details').open=false;save()});
+let armed=false;
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+if(b.dataset.del){S.items.splice(+b.dataset.del,1);paid=null;save()}
+if(b.dataset.paid){paid=S.items[+b.dataset.paid];const f=$('[data-k=betaal]');f.p.value=paid.p;f.b.value=paid.b/100;f.d.value=today;$('#bd').open=true;$('#bd').scrollIntoView()}
+if(b.id=='wis'){if(!armed){armed=true;b.textContent='Nogmaals tikken om alles te wissen'}else{armed=false;b.textContent='Alles wissen';S={pot:{b:0,d:today},rev:S.rev,items:[]};save()}}});
+load();
+</script></body></html>
