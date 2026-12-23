@@ -54,6 +54,7 @@ const rij=(a,b,c='')=>`<div class="r"><span>${a}</span><b class="${c}">${b}</b><
 function render(){const C=S.posts.map((p,i)=>({p,i,...calc(p)})).sort((a,b)=>a.p.n.localeCompare(b.p.n,'nl'));
 const netto=C.reduce((a,c)=>a+c.min,0),tekort=C.reduce((a,c)=>a+Math.max(0,-c.min),0),som=C.reduce((a,c)=>a+c.s,0);
 let h=`<section><div class="m">Netto verwachting, alle potjes</div><div class="big ${netto<0?'bad':'ok'}">${eur(Math.abs(netto))} ${netto<0?'tekort':'over'}</div>${tekort?rij('Waarvan tekort in losse potjes',eur(tekort),'bad'):''}${rij('In de potjes nu',eur(som))}${S.pot?rij(bank()>=som?'Niet verdeeld op de rekening':'Ontbreekt op de rekening',eur(Math.abs(bank()-som)),bank()<som?'bad':''):''}</section>`;
+h+='<section><h2>Nu in de potjes</h2>'+C.map(c=>rij(esc(c.p.n),eur(c.s),c.s<0?'bad':'')).join('')+rij('<b>Totaal</b>',eur(som))+'</section>';
 if(undo)h+='<button data-a="undo">Laatste actie ongedaan maken</button>';
 const nx=addM(today.slice(0,8)+'01',1),eind=addM(today.slice(0,8)+'01',13),ev=S.posts.flatMap(p=>[...inlegs(p,today,eind),...uit(p,eind)]);
 const maand=n=>{const a=addM(nx,n),z=addM(nx,n+1),m=ev.filter(e=>e.d>=a&&e.d<z);return{naam:new Date(a+'T12:00').toLocaleDateString('nl-NL',{month:'long',year:'numeric'}),in:m.filter(e=>e.in).reduce((s,e)=>s+e.v,0),uit:-m.filter(e=>!e.in).reduce((s,e)=>s+e.v,0),saldo:som+ev.filter(e=>e.d<z).reduce((s,e)=>s+e.v,0)}};
