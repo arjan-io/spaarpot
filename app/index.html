@@ -24,7 +24,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 <label>Naam<input name="n" required list="posten"></label><label>Geschat bedrag (€)<input name="b" type="number" step="0.01" min="0" required></label>
 <label>Eerstvolgende betaaldatum<input name="d" type="date" required></label>
 <label>Komt terug<select name="elke"><option value="12">elk jaar</option><option value="3">elk kwartaal</option><option value="1">elke maand</option><option value="0">eenmalig</option></select></label>
-<label>Aantal maandtermijnen (bedrag is per termijn)<input name="t" type="number" min="1" max="12" value="1"></label>
+<label>Aantal maandtermijnen (bedrag per termijn, reeks komt elk jaar terug)<input name="t" type="number" min="1" max="12" value="1"></label>
 <label>Inleg per maand (€)<input name="i" type="number" step="0.01" min="0"></label><label>Dag van inleg<input name="dag" type="number" min="1" max="31" value="1"></label>
 <label>Nu al in het potje (€, leeg = voorstel)<input name="s" type="number" step="0.01"></label><button>Opslaan</button></form></details>
 <details><summary>Saldo op de rekening</summary><form data-k="pot"><label>Saldo nu (€)<input name="b" type="number" step="0.01" required></label><button>Opslaan</button></form></details>
@@ -47,8 +47,10 @@ return{s,nu,adv,eerste,min:min===null?s:min,beschikbaar:eerste?s+inlegs(p,today,
 function migreer(x){const L=x.items||[],posts=[...new Set(L.map(i=>i.p))].map(n=>{const I=L.filter(i=>i.p==n),inl=I.filter(i=>i.k=='inleg').sort((a,b)=>a.d.localeCompare(b.d)),van=inl[0]?inl[0].d:today;
 return{n,dag:inl[0]?inl[0].dag:1,b0:0,d0:iso(new Date(new Date(van+'T12:00')-864e5)),inleg:inl.map(i=>({van:i.d,b:i.b})),
 plan:I.filter(i=>i.k=='schat').map(i=>({d:i.d,b:i.b,elke:i.kw?3:12,dag:+i.d.slice(8)})),log:I.filter(i=>i.k=='betaal'&&i.d>=van).map(i=>({d:i.d,b:-i.b}))}});return{pot:x.pot||null,posts}}
+// maandtermijnen die als "elke maand" zijn opgeslagen, komen elk jaar terug
+function herstel(){S.posts.forEach(p=>{const m=p.plan.filter(x=>x.elke==1);m.filter(x=>{const g=m.filter(y=>y.b==x.b&&y.dag==x.dag);return g.length>1&&new Set(g.map(y=>y.d.slice(0,7))).size==g.length}).forEach(x=>x.elke=12)})}
 async function load(){try{let x;if(API){const r=await fetch('api/state');if(!r.ok)throw 0;x=await r.json()}else x=JSON.parse(localStorage.getItem('spaarpot')||'{}');
-rev=x.rev||0;S=x.posts?{pot:x.pot,posts:x.posts}:migreer(x)}catch(e){if(API){$('#out').textContent='Server niet bereikbaar';return}}render()}
+rev=x.rev||0;S=x.posts?{pot:x.pot,posts:x.posts}:migreer(x);herstel()}catch(e){if(API){$('#out').textContent='Server niet bereikbaar';return}}render()}
 function save(){render();queue=queue.then(async()=>{try{if(!API){localStorage.setItem('spaarpot',JSON.stringify(S));return}
 const r=await fetch('api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...S,rev})});if(!r.ok)throw 0;rev=(await r.json()).rev}catch(e){alert('Niet opgeslagen; de gegevens worden herladen.');await load()}})}
 const bar=(w,c)=>`<div style="height:12px;background:var(--line);border-radius:6px;margin:6px 0"><div style="width:${Math.max(0,Math.min(100,w))}%;height:12px;border-radius:6px;background:var(--${c})"></div></div>`;
@@ -70,7 +72,7 @@ h+='<section><h2>Saldo alle potjes per maand</h2>'+[...Array(12).keys()].map(n=>
 $('#out').innerHTML=h;$('#posten').innerHTML=S.posts.map(p=>`<option value="${esc(p.n)}">`).join('')}
 const bewaar=()=>{undo=JSON.stringify(S)};
 document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,o=Object.fromEntries(new FormData(f));bewaar();
-if(f.dataset.k=='pot')S.pot={b:cent(o.b),d:today};else{const n=o.n.trim(),elke=+o.elke,b=cent(o.b),T=+o.t||1;let p=S.posts.find(p=>p.n==n);const nieuw=!p;
+if(f.dataset.k=='pot')S.pot={b:cent(o.b),d:today};else{const n=o.n.trim(),elke=+o.t>1&&+o.elke?12:+o.elke,b=cent(o.b),T=+o.t||1;let p=S.posts.find(p=>p.n==n);const nieuw=!p;
 if(nieuw){p={n,dag:+o.dag||1,b0:0,d0:today,inleg:[],plan:[],log:[]};S.posts.push(p)}
 if(o.i!==''){p.inleg=p.inleg.filter(i=>i.van!=today);p.inleg.push({van:today,b:cent(o.i)})}
 for(let k=0;k<T;k++){const d=addM(o.d,k);p.plan.push({d,b,elke,dag:+o.d.slice(8)})}
@@ -88,5 +90,6 @@ if(a=='betaal'){p.log.push({d:today,b:-b,g:x.b});if(S.pot)S.pot.b-=b;if(x.elke){
 if(a=='weg')p.plan.splice(+t.dataset.j,1);
 if(a=='post')S.posts.splice(+t.dataset.i,1);
 save()});
+document.addEventListener('wheel',()=>{const a=document.activeElement;if(a&&a.type=='number')a.blur()},{passive:true});
 load();
 </script></body></html>
