@@ -39,7 +39,7 @@ function inlegs(p,van,tot){const o=[];for(let n=0;;n++){const m=addM(van.slice(0
 const bank=()=>S.pot.b+S.posts.reduce((t,p)=>t+inlegs(p,S.pot.d||today,today).reduce((a,x)=>a+x.v,0),0);
 const saldo=p=>p.b0+inlegs(p,p.d0,today).reduce((a,x)=>a+x.v,0)+p.log.reduce((a,x)=>a+x.b,0);
 function uit(p,tot){const o=[];p.plan.forEach(x=>{for(let n=0;;n++){const d=addM(x.d,n*x.elke,x.dag);if(n&&d>tot)break;if(d<=tot)o.push({d:d<today?today:d,v:-x.b});if(!x.elke)break}});return o.sort((a,b)=>a.d.localeCompare(b.d))}
-function calc(p){const lim=addM(today,12),s=saldo(p),nu=p.inleg.length?p.inleg[p.inleg.length-1].b:0,adv=Math.ceil(p.plan.reduce((a,x)=>a+(x.elke?x.b*12/x.elke:0),0)/12);
+function calc(p){const lim=[addM(today,12),...p.plan.map(x=>x.d)].sort().pop(),s=saldo(p),nu=p.inleg.length?p.inleg[p.inleg.length-1].b:0,adv=Math.ceil(p.plan.reduce((a,x)=>a+(x.elke?x.b*12/x.elke:0),0)/12);
 const out=uit(p,lim),eerste=out[0];let v=s,min=null;
 if(eerste){const na=adv?{...p,inleg:[{van:'0',b:adv}]}:p;const ev=[...inlegs(p,today,eerste.d),...inlegs(na,eerste.d,lim),...out].sort((a,b)=>a.d.localeCompare(b.d)||(b.in||0)-(a.in||0));
 for(const e of ev){v+=e.v;if(!e.in&&(min===null||v<min))min=v}}
